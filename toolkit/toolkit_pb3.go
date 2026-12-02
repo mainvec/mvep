@@ -150,7 +150,8 @@ func processOptions(b *pbBuilder.FileBuilder, srvDef *SrvDef) error {
 
 		case "go_package":
 		case "go_api_package":
-		case "format":
+		case "format", "cli":
+			// File format and CLI mode are handled by the generator, not protobuf.
 			continue
 		case "go_default_api_level":
 			switch opt {
