@@ -191,3 +191,40 @@ func TestPB3RuntimeCLIUnsupportedSkipCmd(t *testing.T) {
 		t.Fatalf("pb3 with skipCmd=true should be allowed: %v", err)
 	}
 }
+
+func TestPB3ExplicitCLIMode(t *testing.T) {
+	for _, mode := range []string{"legacy", "none"} {
+		t.Run(mode, func(t *testing.T) {
+			if _, err := exec.LookPath("protoc"); err != nil {
+				t.Skip("protoc not found in PATH; skipping pb3 generation test")
+			}
+			if _, err := exec.LookPath("protoc-gen-go"); err != nil {
+				t.Skip("protoc-gen-go not found in PATH; skipping pb3 generation test")
+			}
+			fixture, err := os.ReadFile(filepath.Join("testdata", "23_pb3_runtime_cli_unsupported.jsonc"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			specFile := filepath.Join(dir, "service.jsonc")
+			spec := strings.Replace(string(fixture), `"format": "pb3"`, `"format": "pb3", "cli": "`+mode+`"`, 1)
+			if err := os.WriteFile(specFile, []byte(spec), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := ExecuteGenerate(context.Background(), specFile, dir, "go", false, ""); err != nil {
+				t.Fatalf("generate pb3 with cli=%s: %v", mode, err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "api", "test23Name.pb.go")); err != nil {
+				t.Fatalf("missing Go protobuf API: %v", err)
+			}
+			mainFile := filepath.Join(dir, "cmd", "test23Name", "test23Name_main_cmd.go")
+			_, err = os.Stat(mainFile)
+			if mode == "legacy" && err != nil {
+				t.Fatalf("missing legacy CLI: %v", err)
+			}
+			if mode == "none" && !os.IsNotExist(err) {
+				t.Fatalf("cli=none should not generate a CLI: stat returned %v", err)
+			}
+		})
+	}
+}
