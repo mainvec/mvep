@@ -180,6 +180,7 @@ svc mvep exec --input - StartServerCmd          # explicit stdin
 cat reqs.ndjson | svc mvep send                 # CmdReq stream -> CmdResp stream
 svc mvep list                                   # names + descriptions
 svc mvep describe [command]                     # versioned schema projection
+svc mvep mcp [--addr 127.0.0.1:8080]            # MCP tool server (stdio or HTTP)
 ```
 
 The `mvep` verbs address commands by their **descriptor `Name`** (e.g.
@@ -207,6 +208,12 @@ are a human-facing presentation concern — use them on the flag path
 - **`describe`** emits a minimal, versioned JSON projection — name, alias,
   group, description, fields (name, type, repeated, required, ref), result type.
   No argument describes all.
+- **`mcp`** starts a Model Context Protocol (MCP) tool server exposing every
+  non-hidden command in the package and dispatching through the CLI's configured
+  `Executor` (in-process or remote daemon) and hook chain. Defaults to stdio
+  (redirecting `os.Stdout` to `os.Stderr` to protect JSON-RPC framing); pass
+  `--addr 127.0.0.1:8080` (and optional `--path /mcp`) to serve Streamable HTTP
+  instead. Customize via `cli.WithMCPServerConfig` and `cli.WithMCPOptions`.
 
 Because ugo inherits stdlib `flag` parsing, which stops at the first non-flag
 argument, `--input`/`--fail-fast` must precede the command name inside the
@@ -242,7 +249,7 @@ markers are honoured in both `legacy` and `runtime` modes.
 
 ## Format support
 
-The descriptor-driven runtime CLI (`mvep exec`/`send`/`list`/`describe`) is
+The descriptor-driven runtime CLI (`mvep exec`/`send`/`list`/`describe`/`mcp`) is
 **plain-format only**. It decodes payloads via `oenc.LookupEncoding("application/json")`,
 which resolves to the plain stdlib JSON encoder — protojson is registered under
 the short name `"protojson"` only, never `application/json`. Driving pb3

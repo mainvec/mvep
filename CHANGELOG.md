@@ -13,17 +13,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] - 2026-11-26 (plan 061, #65)
 
 ### Added — runtime/go
-- **`mvep/mcp`: serve any MVEP package as an MCP tool server.**
-  `mcp.NewServer(api.Describe(), handler)` projects `mvep.PackageDesc` onto
-  `tools/list` JSON Schemas (covering all 14 `FieldType`s, required/repeated
-  fields, `PackageDesc.Record` resolution with a cycle guard, and permissive
-  maps) and dispatches `tools/call` through `PackageHandler.ServeCmdReq` so
-  the full interceptor chain (`RecoveryInterceptor`, `AuthInterceptor`, etc.)
-  applies. Uses a zero-dependency newline-delimited JSON-RPC 2.0 `Transport`
-  (`mcp.Stdio()`, `mcp.NewStreamTransport`), flattens command groups via
-  `DefaultToolNamer` (`<group_path>_<alias|snake_case>`) with collision checks,
-  and supports custom naming via `WithToolNamer` / `DescriptorNameToolNamer`.
+- **`mvep/mcp`: serve one or more MVEP packages as an MCP tool server.**
+  `mcp.NewServer(mcp.ServerConfig{...})` supports registering multiple MVEP
+  packages via `RegisterPackage` (`mvep.CmdHandler`), `RegisterPackageHandler`
+  (with `PackageDescriber` auto-discovery), `RegisterRunner`, `RegisterRemote`
+  (structural `EnvelopeSender` matching `*client.PackageClient.SendEnvelope`),
+  and custom tools via `RegisterTool`. Projects `mvep.PackageDesc` onto
+  `tools/list` `inputSchema` and `outputSchema` (covering all 14 `FieldType`s,
+  required/repeated fields, `PackageDesc.Record` resolution with cycle guard,
+  and permissive maps), returns `structuredContent` alongside text `content`,
+  honors `GroupDesc.Hidden` by default, and provides `WithPrefix`,
+  `WithFilter`/`WithInclude`/`WithExclude`, `WithToolNamer`, and
+  `WithToolCustomizer` (`Title`/`ToolAnnotations`). Accepts Go duration strings
+  (`"5s"`, `"500ms"`) as well as integer nanoseconds for `FieldDuration`,
+  enforces LLM-safe tool names (`[a-zA-Z0-9_-]`, ≤ 64 chars), normalizes void/nil
+  results to `{}` for `outputSchema` compliance, includes concurrent stdio
+  (`ServeStdio`/`ServeStream` with `os.Stdout` isolation and
+  `notifications/cancelled`), stateless Streamable HTTP (`HTTPHandler` with CORS
+  `OPTIONS` preflight, loopback `Origin` guard, and `x-mvep-*`/`Bearer` header
+  bridging for `mvep.AuthInterceptor`), `BeforeCall` request hooks, protocol
+  version negotiation (`2025-11-25`/`2025-06-18`/`2025-03-26`/`2024-11-05`), and
+  JSON-RPC batching — all with zero extra dependencies.
   See `runtime/go/mvep/mcp/README.md`.
+- **`mvep/cli`: built-in `mvep mcp` server verb.** Every descriptor-driven CLI
+  now exposes `<namespace> mcp` (stdio by default, or Streamable HTTP via
+  `--addr` / `--path`) to serve its package through the configured local or
+  remote `Executor` and hook chain, configurable via `cli.WithMCPServerConfig`
+  and `cli.WithMCPOptions`.
 
 ## [Unreleased] - 2026-11-04 (#68)
 
