@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/mainvec/mvep/runtime/go/mvep"
+	"github.com/mainvec/mvep/runtime/go/mvep/mcp"
 	"github.com/mainvec/ugo/cli"
 	oenc "github.com/mainvec/ugo/oencoding"
 	_ "github.com/mainvec/ugo/oencoding/json"
@@ -55,6 +56,9 @@ type App struct {
 	// renderer renders the result to stdout. Defaults to defaultRenderer;
 	// swapped via SetRenderer (T14).
 	renderer Renderer
+	// mcpServerCfg and mcpPkgOpts configure the `<namespace> mcp` stdio server.
+	mcpServerCfg mcp.ServerConfig
+	mcpPkgOpts   []mcp.PackageOption
 }
 
 // Option configures an App at construction. Options are applied in order.
@@ -236,6 +240,7 @@ func New(desc *mvep.PackageDesc, executor Executor, opts ...Option) *App {
 	app.registerSend(ns)
 	app.registerList(ns)
 	app.registerDescribe(ns)
+	app.registerMCP(ns)
 	root.AddCommand(ns)
 
 	app.root = root
