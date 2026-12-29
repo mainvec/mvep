@@ -1,8 +1,6 @@
 module github.com/mainvec/mvep/toolkit
 
-go 1.24.0
-
-toolchain go1.24.3
+go 1.25.4
 
 require (
 	github.com/bufbuild/protocompile v0.14.1

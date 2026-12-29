@@ -1,6 +1,6 @@
 module github.com/mainvec/mvep/runtime/go
 
-go 1.24.0
+go 1.25.4
 
 require (
 	github.com/mainvec/ugo v0.7.0
