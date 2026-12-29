@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/mainvec/mvep/toolkit"
@@ -60,6 +61,48 @@ func TestValidateJSONSchema(t *testing.T) {
 				t.Errorf("wrong number of errors: got %v, wanted %v", len(result.ValidationErrors()), tt.numOfErrors)
 			}
 		})
+	}
+}
+
+func TestJSONCPreservesCommandTitles(t *testing.T) {
+	const spec = `{
+		"$id": "test4Id",
+		"$schema": "resources/mvepspec/0.1/schema/2023-09-19",
+		"name": "test4Name",
+		"namespace": "test4Namespace",
+		"commands": {
+			"ACmd": {"title": "serves /api/* routes"},
+			"BCmd": {"title": "see \"https://example.org\" and \\"},
+			"CCmd": {"title": "cron */5 schedule"}
+		}
+	}`
+	got, err := toolkit.BuildSrvDefFromJSON(strings.NewReader(spec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := toolkit.CommandDefs{
+		"ACmd": {Title: "serves /api/* routes"},
+		"BCmd": {Title: `see "https://example.org" and \`},
+		"CCmd": {Title: "cron */5 schedule"},
+	}
+	if !reflect.DeepEqual(got.Commands, want) {
+		t.Errorf("commands: got %+v, want %+v", got.Commands, want)
+	}
+}
+
+func TestJSONCCommentsOutsideStrings(t *testing.T) {
+	const spec = `{
+		"$id": "test4Id", // ignore /* and "
+		"$schema": "resources/mvepspec/0.1/schema/2023-09-19",
+		"name": "test4Name", /* ignore
+		// and " */
+		"namespace": "test4Namespace"
+	}`
+	if _, err := toolkit.BuildSrvDefFromJSON(strings.NewReader(strings.Repeat(" ", 65536) + spec)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := toolkit.BuildSrvDefFromJSON(strings.NewReader(spec + " /* unfinished")); err == nil {
+		t.Fatal("expected an error for an unterminated block comment")
 	}
 }
 

@@ -1,7 +1,6 @@
 package toolkit
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/tls"
 	"embed"
@@ -11,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 	"text/template"
@@ -374,7 +372,42 @@ func readAndRemoveJSONComments(defReader io.Reader) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	serviceSpecs = removeCppStyleComments(removeCStyleComments(serviceSpecs))
+	// Blank comments in place to preserve token boundaries and source positions.
+	inString := false
+	for i := 0; i < len(serviceSpecs); i++ {
+		c := serviceSpecs[i]
+		if inString && c == '\\' {
+			i++ // Skip the escaped character, including a quote or backslash.
+			continue
+		}
+		if c == '"' {
+			inString = !inString
+			continue
+		}
+		if inString || c != '/' || i+1 == len(serviceSpecs) {
+			continue
+		}
+
+		start := i
+		switch serviceSpecs[i+1] {
+		case '/':
+			for i < len(serviceSpecs) && serviceSpecs[i] != '\n' && serviceSpecs[i] != '\r' {
+				serviceSpecs[i] = ' '
+				i++
+			}
+		case '*':
+			end := bytes.Index(serviceSpecs[i+2:], []byte("*/"))
+			if end < 0 {
+				return nil, fmt.Errorf("unterminated block comment at byte %d", start)
+			}
+			i += end + 3
+			for j := start; j <= i; j++ {
+				if serviceSpecs[j] != '\n' && serviceSpecs[j] != '\r' {
+					serviceSpecs[j] = ' '
+				}
+			}
+		}
+	}
 	return serviceSpecs, nil
 }
 
@@ -464,29 +497,6 @@ func validateFieldDef(srvDef *SrvDef, fieldDef *FieldDef, fieldsOwner any, resul
 		}
 
 	}
-}
-
-func removeCStyleComments(content []byte) []byte {
-	// http://blog.ostermiller.org/find-comment
-	ccmt := regexp.MustCompile(`/\*([^*]|[\r\n]|(\*+([^*/]|[\r\n])))*\*+/`)
-	return ccmt.ReplaceAll(content, []byte(""))
-}
-
-func removeCppStyleComments(content []byte) []byte {
-	// Ugly but works, as regex solution not solid, e.g. breaks for http://
-
-	var buf bytes.Buffer
-	scanner := bufio.NewScanner(bytes.NewReader(content))
-	for scanner.Scan() {
-		l := scanner.Text()
-		if !strings.HasPrefix(strings.TrimSpace(l), "//") {
-			buf.Write([]byte(l))
-		} else {
-			buf.WriteByte('\n')
-		}
-	}
-
-	return buf.Bytes()
 }
 
 func MarshalSrvDefToJSON(w io.Writer, srvDef *SrvDef) error {
