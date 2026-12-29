@@ -35,7 +35,7 @@ go build -o mvep ./mvepapi/cmd/mvep
 ### 1. Initialize a New Service Specification
 
 ```bash
-mvep init --name myservice --ns myservicens
+mvep init --name myservice --namespace myservicens
 ```
 
 This creates a basic MVEP specification file.
@@ -310,15 +310,15 @@ mvep validate --in <spec-file>
 
 ### init
 
-Initialize a new MVEP specification:
+Initialize a new MVEP specification in `<service-name>.jsonc`. If the file already exists, `init` returns an error and leaves it unchanged.
 
 ```bash
-mvep init --name <service-name> --ns <namespace>
+mvep init --name <service-name> --namespace <namespace>
 ```
 
 **Flags:**
 - `--name` - Service name
-- `--ns` - Service namespace
+- `--namespace` - Service namespace
 
 ## Integration Examples
 

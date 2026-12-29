@@ -2,6 +2,7 @@ package mvep
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,12 +106,31 @@ func TestRunGenerateCmd(t *testing.T) {
 // pollute the repo working tree.
 func TestRunInitializeCmd(t *testing.T) {
 	chdirToolkitRoot(t)
-	dir := t.TempDir()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatalf("chdir to temp dir: %v", err)
-	}
+	t.Chdir(t.TempDir())
 	if _, err := runInitializeCmd(context.Background(), &api.InitializeCmd{Name: "svc", Namespace: "ns"}); err != nil {
 		t.Fatalf("runInitializeCmd with valid args: %v", err)
+	}
+}
+
+func TestRunInitializeCmdPreservesExistingSpec(t *testing.T) {
+	chdirToolkitRoot(t)
+	t.Chdir(t.TempDir())
+
+	const original = "// hand-edited spec\n{\"name\":\"keepme\"}\n"
+	if err := os.WriteFile("keepme.jsonc", []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := runInitializeCmd(context.Background(), &api.InitializeCmd{Name: "keepme", Namespace: "other"})
+	if !errors.Is(err, os.ErrExist) {
+		t.Errorf("runInitializeCmd: got %v, want os.ErrExist", err)
+	}
+	got, err := os.ReadFile("keepme.jsonc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != original {
+		t.Errorf("existing spec was modified: got %q, want %q", got, original)
 	}
 }
 
@@ -132,9 +152,7 @@ func TestRunInitializeCmdMissingName(t *testing.T) {
 func TestRunInitializeCmdScaffoldsSpec(t *testing.T) {
 	chdirToolkitRoot(t)
 	dir := t.TempDir()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatalf("chdir to temp dir: %v", err)
-	}
+	t.Chdir(dir)
 
 	if _, err := runInitializeCmd(context.Background(), &api.InitializeCmd{Name: "myservice", Namespace: "myservicens"}); err != nil {
 		t.Fatalf("runInitializeCmd: %v", err)

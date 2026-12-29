@@ -94,5 +94,13 @@ func scaffoldSpec(name, namespace string) error {
 `, name, name, namespace, name, name, name, name)
 
 	path := filepath.Join(".", name+".jsonc")
-	return os.WriteFile(path, []byte(spec), 0o644)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(spec); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
