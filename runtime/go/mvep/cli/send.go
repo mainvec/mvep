@@ -24,7 +24,7 @@ func (a *App) registerSend(ns *cli.Command) {
 		Short: "stream CmdReq envelopes and emit CmdResp envelopes",
 		Args: func(cmd *cli.Command, args []string) error {
 			if len(args) > 0 {
-				return fmt.Errorf("mvep send takes no command name; each record names its own command")
+				return usageErrorf("mvep send takes no command name; each record names its own command")
 			}
 			return nil
 		},

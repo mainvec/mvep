@@ -109,7 +109,7 @@ Maps an error to a process exit code:
 | Code | Class | Source |
 |------|-------|--------|
 | 0 | success | nil error |
-| 2 | usage | missing required flag (T10) |
+| 2 | usage | unknown local command, invalid arguments, flag parse failure or missing required flag |
 | 3 | not-found | `http_404` (unknown command, remote) |
 | 4 | auth | `http_401`, `http_403` |
 | 1 | other | all other execution errors |

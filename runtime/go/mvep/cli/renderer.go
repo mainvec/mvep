@@ -72,8 +72,8 @@ func (a *App) SetRenderer(r Renderer) { a.renderer = r }
 // error-code classes, not HTTP statuses, so it is scriptable and honest:
 //
 //	0 — success (nil error)
-//	2 — usage (flag parse errors, missing required flags — T10)
-//	3 — not-found (unknown_command, http_404)
+//	2 — usage (unknown local command, invalid arguments or flags, missing required flags)
+//	3 — not-found (remote http_404)
 //	4 — auth (unauthorized, forbidden, http_401, http_403)
 //	1 — all other execution errors
 //
@@ -93,7 +93,6 @@ func ExitCode(err error) int {
 		return exitCodeForCode(ec.Code)
 	}
 
-	// Required-flag errors (T10) are usage errors → exit 2.
 	if isUsageError(err) {
 		return 2
 	}
@@ -114,9 +113,29 @@ func exitCodeForCode(code string) int {
 	}
 }
 
-// isUsageError reports whether err is a required-flag-missing error from T10.
-// The check is string-based because T10 returns a plain error (not a typed
-// one); a typed error could be added later if the string match is too loose.
+// usageError marks argument errors raised by the CLI itself. An executor
+// can return similar messages without making them usage errors.
+type usageError struct{ error }
+
+func (e usageError) Unwrap() error { return e.error }
+
+func usageErrorf(format string, args ...any) error {
+	return usageError{fmt.Errorf(format, args...)}
+}
+
 func isUsageError(err error) bool {
-	return strings.Contains(err.Error(), "required flag")
+	var usage usageError
+	return errors.As(err, &usage)
+}
+
+func isFlagParseError(err error) bool {
+	// ugo returns flag.FlagSet.Parse errors directly. The flag package
+	// has no exported error type for these diagnostics.
+	msg := err.Error()
+	return strings.HasPrefix(msg, "flag provided but not defined: -") ||
+		strings.HasPrefix(msg, "flag needs an argument: -") ||
+		strings.HasPrefix(msg, "bad flag syntax: -") ||
+		strings.HasPrefix(msg, "invalid boolean flag ") ||
+		(strings.HasPrefix(msg, `invalid boolean value "`) && strings.Contains(msg, `" for -`)) ||
+		(strings.HasPrefix(msg, `invalid value "`) && strings.Contains(msg, `" for flag -`))
 }

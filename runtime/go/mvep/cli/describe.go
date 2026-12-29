@@ -78,12 +78,12 @@ func (a *App) registerDescribe(ns *cli.Command) {
 		Short: "show a command's schema",
 		RunE: func(ctx *cli.Context, args []string) error {
 			if len(args) > 1 {
-				return fmt.Errorf("mvep describe takes at most one command name")
+				return usageErrorf("mvep describe takes at most one command name")
 			}
 			if len(args) == 1 {
 				cmdDesc, ok := a.commands[args[0]]
 				if !ok {
-					return fmt.Errorf("unknown command %q (valid: %s)", args[0], joinComma(a.commandNames()))
+					return usageErrorf("unknown command %q (valid: %s)", args[0], joinComma(a.commandNames()))
 				}
 				return writeJSON(ctx, projectCommand(cmdDesc, a.desc))
 			}

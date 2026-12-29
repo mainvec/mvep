@@ -29,7 +29,7 @@ Flags must precede the command name (stdlib flag semantics): the payload is
 read from stdin when --input is absent and stdin is not a terminal.`,
 		Args: func(cmd *cli.Command, args []string) error {
 			if len(args) != 1 {
-				return fmt.Errorf("mvep exec requires exactly one command name")
+				return usageErrorf("mvep exec requires exactly one command name")
 			}
 			return nil
 		},

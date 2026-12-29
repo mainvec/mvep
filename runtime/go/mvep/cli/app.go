@@ -39,6 +39,9 @@ type App struct {
 	// captured so send can rebuild a *cli.Context enriched with request/response
 	// headers (ContextWithCmdReq returns a plain context.Context).
 	stdout, stderr io.Writer
+	// dispatched distinguishes errors from hooks and the executor from
+	// the untyped flag parsing errors returned by ugo.
+	dispatched bool
 	// outputMode is the --<namespace>-output value ("text" or "json"),
 	// defaulting to "text". Registered as a root persistent flag so it is
 	// visible on every command; the flag name follows the configured
@@ -249,7 +252,7 @@ func New(desc *mvep.PackageDesc, executor Executor, opts ...Option) *App {
 // the group, not just the leaf segment.
 func unknownSubcommandArgs(cmd *cli.Command, args []string) error {
 	if len(args) > 0 {
-		return fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())
+		return usageErrorf("unknown command %q for %q", args[0], cmd.CommandPath())
 	}
 	return nil
 }
@@ -324,6 +327,7 @@ func (a *App) RunWithIO(ctx context.Context, args []string, stdout, stderr io.Wr
 	}
 	a.stdout = stdout
 	a.stderr = stderr
+	a.dispatched = false
 
 	fw := &cli.Framework{Root: a.root}
 	var err error
@@ -333,6 +337,9 @@ func (a *App) RunWithIO(ctx context.Context, args []string, stdout, stderr io.Wr
 		err = fw.ExecuteWithIO(ctx, args, stdout, stderr)
 	}
 
+	if err != nil && !a.dispatched && isFlagParseError(err) {
+		err = usageError{err}
+	}
 	if err != nil && a.jsonOutputFor(args) {
 		renderJSONError(stdout, err)
 	}
@@ -420,7 +427,7 @@ type decoded struct {
 func (a *App) decode(ctx *cli.Context, name string, payload []byte) (*decoded, error) {
 	cmdDesc, ok := a.commands[name]
 	if !ok {
-		return nil, fmt.Errorf("unknown command %q (valid: %s)", name, strings.Join(a.commandNames(), ", "))
+		return nil, usageErrorf("unknown command %q (valid: %s)", name, strings.Join(a.commandNames(), ", "))
 	}
 
 	if err := validatePayloadKeys(cmdDesc, a.desc, payload); err != nil {
@@ -474,6 +481,8 @@ func (a *App) runCore(ctx *cli.Context, cmdDesc *mvep.CommandDesc, cmd any) (any
 		return nil, err
 	}
 
+	a.dispatched = true
+
 	// Pre-hooks (T13): run in registration order before the executor. A
 	// pre-hook returning an error aborts — the executor is NOT called.
 	for _, h := range a.preHooks {
@@ -516,7 +525,7 @@ func checkRequired(cmdDesc *mvep.CommandDesc, cmd any) error {
 			continue
 		}
 		if isZeroValue(f.Ptr(cmd)) {
-			return fmt.Errorf("required flag --%s is missing", f.Name)
+			return usageErrorf("required flag --%s is missing", f.Name)
 		}
 	}
 	return nil

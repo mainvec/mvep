@@ -135,3 +135,65 @@ func TestJSONRenderer(t *testing.T) {
 		t.Errorf("JSON output should contain the result as JSON; got: %s", out)
 	}
 }
+
+func TestExitCodeUsageErrors(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		args []string
+	}{
+		{"unknown command", []string{"nosuch"}},
+		{"unknown subcommand", []string{"mvep", "nosuch"}},
+		{"unknown flag", []string{"echo_cmd", "--nope"}},
+		{"missing value", []string{"echo_cmd", "--in"}},
+		{"invalid number", []string{"echo_cmd", "--count=oops"}},
+		{"invalid bool", []string{"mvep", "send", "--fail-fast=oops"}},
+		{"bad syntax", []string{"---bad"}},
+		{"missing required flag", []string{"echo_cmd"}},
+		{"exec unknown command", []string{"mvep", "exec", "nosuch"}},
+		{"describe unknown command", []string{"mvep", "describe", "nosuch"}},
+		{"exec missing command", []string{"mvep", "exec"}},
+		{"send with command", []string{"mvep", "send", "extra"}},
+		{"describe extra command", []string{"mvep", "describe", "a", "b"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ex := &recordingExecutor{}
+			app := New(&t8Desc, ex, WithStdin(strings.NewReader("{}")))
+			var stdout bytes.Buffer
+			args := append([]string{"--mvep-output", "json"}, tt.args...)
+			err := app.RunWithIO(context.Background(), args, &stdout, io.Discard)
+			if got := ExitCode(err); got != 2 {
+				t.Errorf("ExitCode = %d, want 2 for %v", got, err)
+			}
+			if ex.gotCmd != nil {
+				t.Error("executor called on invalid arguments")
+			}
+			var result struct {
+				Error struct{ Code string } `json:"error"`
+			}
+			if e := json.Unmarshal(stdout.Bytes(), &result); e != nil || result.Error.Code != "invalid_request" {
+				t.Errorf("want invalid_request, got %s", stdout.String())
+			}
+		})
+	}
+}
+
+func TestExitCodeExecutionErrorMentioningUsage(t *testing.T) {
+	for _, msg := range []string{
+		"unknown command on server",
+		"server requires a required flag",
+		"flag provided but not defined: -app",
+	} {
+		ex := &recordingExecutor{err: errors.New(msg)}
+		app := New(&t8Desc, ex)
+		err := app.RunWithIO(context.Background(), []string{"ping_cmd"}, io.Discard, io.Discard)
+		if got := ExitCode(err); got != 1 || err != ex.err {
+			t.Errorf("ExitCode = %d, want 1 with the original error for %v", got, err)
+		}
+
+		// A previous dispatch must not mask the next invocation's parse error.
+		err = app.RunWithIO(context.Background(), []string{"ping_cmd", "--nope"}, io.Discard, io.Discard)
+		if got := ExitCode(fmt.Errorf("wrapped: %w", err)); got != 2 {
+			t.Errorf("ExitCode after reuse = %d, want 2 for %v", got, err)
+		}
+	}
+}
