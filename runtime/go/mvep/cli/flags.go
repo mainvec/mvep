@@ -409,10 +409,10 @@ func registerSubFieldFlag(fs *cli.FlagSet, parentName string, rf *mvep.FieldDesc
 		result.isSet = func() bool { return *p != 0 }
 		result.rawVal = func() (json.RawMessage, error) { return encodeJSONFloat(*p), nil }
 	case mvep.FieldDuration:
-		p := new(string)
-		fs.StringVar(p, flagName, "", rf.Desc)
-		result.isSet = func() bool { return *p != "" }
-		result.rawVal = func() (json.RawMessage, error) { return encodeJSONString(*p), nil }
+		p := new(recordDurationValue)
+		fs.Var(p, flagName, rf.Desc)
+		result.isSet = func() bool { return p.set }
+		result.rawVal = func() (json.RawMessage, error) { return encodeJSONNumber(int64(p.Duration)), nil }
 	default:
 		// Fallback: treat as string.
 		p := new(string)
@@ -519,6 +519,25 @@ func applyBindings(cmd any, bindings []flagBinding) error {
 	}
 	return firstErr
 }
+
+// recordDurationValue distinguishes an explicit 0s (construct the record)
+// from an omitted flag (leave the record untouched).
+type recordDurationValue struct {
+	time.Duration
+	set bool
+}
+
+func (v *recordDurationValue) Set(s string) error {
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return err
+	}
+	v.Duration, v.set = d, true
+	return nil
+}
+
+// Reset clears both the value and its presence between ugo executions.
+func (v *recordDurationValue) Reset() { *v = recordDurationValue{} }
 
 // timeValue is a flag.Value for time.Time, parsing RFC3339 timestamps.
 type timeValue struct{ p *time.Time }

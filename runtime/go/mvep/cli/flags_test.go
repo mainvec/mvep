@@ -30,6 +30,7 @@ type t9AllTypesCmd struct {
 }
 
 type t9Address struct {
+	Dur    time.Duration `json:"timeout"`
 	Street string
 	City   string
 	Tags   []string     // repeated string sub-field
@@ -75,6 +76,7 @@ var t9AllTypesDesc = mvep.PackageDesc{
 						{Name: "ids", Fnum: 5, Type: mvep.FieldUUID, Repeated: true, Ptr: func(r any) any { return &r.(*t9Address).IDs }},
 						{Name: "refs", Fnum: 6, Type: mvep.FieldRecord, Repeated: true, Ptr: func(r any) any { return &r.(*t9Address).Refs },
 							Ref: &mvep.RecordDesc{Name: "Address"}},
+						{Name: "timeout", Fnum: 7, Type: mvep.FieldDuration, Ptr: func(r any) any { return &r.(*t9Address).Dur }},
 					}}},
 			},
 			Result: &mvep.ResultDesc{
@@ -186,6 +188,44 @@ func TestFlagBindingRecord(t *testing.T) {
 	}
 	if cmd.Addr.Street != "123 Main St" || cmd.Addr.City != "Springfield" {
 		t.Errorf("Addr = %+v, want {Street:123 Main St City:Springfield}", cmd.Addr)
+	}
+}
+
+func TestFlagBindingRecordDuration(t *testing.T) {
+	ex := &recordingExecutor{}
+	app := New(&t9AllTypesDesc, ex)
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+	}{
+		{"5s", 5 * time.Second},
+		{"1m2.5s", time.Minute + 2500*time.Millisecond},
+		{"-1ns", -time.Nanosecond},
+		{"0s", 0},
+	} {
+		var stdout, stderr bytes.Buffer
+		args := []string{"all_types_cmd", "--addr-timeout", tc.value}
+		if err := app.RunWithIO(context.Background(), args, &stdout, &stderr); err != nil {
+			t.Errorf("--addr-timeout %s: %v", tc.value, err)
+			continue
+		}
+		if addr := ex.gotCmd.(*t9AllTypesCmd).Addr; addr == nil || addr.Dur != tc.want {
+			t.Errorf("--addr-timeout %s: got %+v, want timeout %s", tc.value, addr, tc.want)
+		}
+	}
+
+	var stdout, stderr bytes.Buffer
+	if err := app.RunWithIO(context.Background(), []string{"all_types_cmd"}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if addr := ex.gotCmd.(*t9AllTypesCmd).Addr; addr != nil {
+		t.Errorf("omitted duration created a record: %+v", addr)
+	}
+
+	ex.gotCmd = nil
+	err := app.RunWithIO(context.Background(), []string{"all_types_cmd", "--addr-timeout", "5seconds"}, &stdout, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "addr-timeout") || ex.gotCmd != nil {
+		t.Errorf("invalid duration: got err=%v, cmd=%v, want flag error before dispatch", err, ex.gotCmd)
 	}
 }
 
