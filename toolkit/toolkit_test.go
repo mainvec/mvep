@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/mainvec/mvep/toolkit"
@@ -270,6 +271,96 @@ func TestBuildSrvDefFromJSON(t *testing.T) {
 			}
 
 		})
+	}
+}
+
+func TestBuildSrvDefFromJSONPreservesCommentMarkersInCommandStrings(t *testing.T) {
+	spec := `{
+		"$id": "issue83",
+		"name": "issue83",
+		"namespace": "issue83",
+		"commands": {
+			"ACmd": {"title": "serves /api/* routes"},
+			"BCmd": {"title": "middle command"},
+			"CCmd": {"title": "cron */5 schedule"}
+		}
+	}`
+
+	srvDef, err := toolkit.BuildSrvDefFromJSON(strings.NewReader(spec))
+	if err != nil {
+		t.Fatalf("BuildSrvDefFromJSON() error = %v", err)
+	}
+	if len(srvDef.Commands) != 3 {
+		t.Fatalf("got %d commands, want 3: %#v", len(srvDef.Commands), srvDef.Commands)
+	}
+	for name, wantTitle := range map[string]string{
+		"ACmd": "serves /api/* routes",
+		"BCmd": "middle command",
+		"CCmd": "cron */5 schedule",
+	} {
+		cmd, ok := srvDef.Commands.Get(name)
+		if !ok {
+			t.Errorf("command %q was removed", name)
+			continue
+		}
+		if cmd.Title != wantTitle {
+			t.Errorf("command %q title = %q, want %q", name, cmd.Title, wantTitle)
+		}
+	}
+}
+
+func TestBuildSrvDefFromJSONCommentHandling(t *testing.T) {
+	tests := []struct {
+		name string
+		desc string
+		want string
+	}{
+		{"literal block-comment markers", `"before /* literal */ after"`, `before /* literal */ after`},
+		{"escaped quotes and backslashes", `"quote: \"/* literal */\"; path: C:\\\\temp" /* discard */`, `quote: "/* literal */"; path: C:\\temp`},
+		{"single-line block comment", `"kept" /* discard */`, "kept"},
+		{"whole-line C++ comment", "\n// discard\n\"kept\"", "kept"},
+		{"multiline comment with quotes", "\"kept\" /* discard\n\"quoted\" text\n*/", "kept"},
+		{"https URL", `"https://example.com/api/*"`, `https://example.com/api/*`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			spec := `{"$id":"jsonc","name":"jsonc","namespace":"jsonc","desc":` + tt.desc + `}`
+			srvDef, err := toolkit.BuildSrvDefFromJSON(strings.NewReader(spec))
+			if err != nil {
+				t.Fatalf("BuildSrvDefFromJSON() error = %v", err)
+			}
+			if srvDef.Desc != tt.want {
+				t.Errorf("desc = %q, want %q", srvDef.Desc, tt.want)
+			}
+		})
+	}
+}
+
+func TestBuildSrvDefFromJSONRejectsUnterminatedBlockComment(t *testing.T) {
+	spec := `{"$id":"jsonc","name":"jsonc","namespace":"jsonc"} /* unterminated`
+	if _, err := toolkit.BuildSrvDefFromJSON(strings.NewReader(spec)); err == nil {
+		t.Fatal("BuildSrvDefFromJSON() accepted an unterminated block comment")
+	}
+}
+
+func TestBuildSrvDefFromJSONIgnoresQuotesInWholeLineComments(t *testing.T) {
+	spec := "// unmatched \"\n" + `{"$id":"jsonc","name":"jsonc","namespace":"jsonc"} /* discard */`
+	if _, err := toolkit.BuildSrvDefFromJSON(strings.NewReader(spec)); err != nil {
+		t.Fatalf("BuildSrvDefFromJSON() rejected a whole-line comment containing a quote: %v", err)
+	}
+}
+
+func TestBuildSrvDefFromJSONRejectsTokensJoinedByBlockComment(t *testing.T) {
+	spec := `{
+		"$id": "jsonc",
+		"name": "jsonc",
+		"namespace": "jsonc",
+		"commands": {
+			"ACmd": {"fields": {"value": {"fnum": 1/* discard */2, "type": "int32"}}}
+		}
+	}`
+	if _, err := toolkit.BuildSrvDefFromJSON(strings.NewReader(spec)); err == nil {
+		t.Fatal("BuildSrvDefFromJSON() accepted numeric tokens concatenated by comment removal")
 	}
 }
 

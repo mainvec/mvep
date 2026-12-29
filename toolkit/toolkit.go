@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 	"text/template"
@@ -467,9 +466,63 @@ func validateFieldDef(srvDef *SrvDef, fieldDef *FieldDef, fieldsOwner any, resul
 }
 
 func removeCStyleComments(content []byte) []byte {
-	// http://blog.ostermiller.org/find-comment
-	ccmt := regexp.MustCompile(`/\*([^*]|[\r\n]|(\*+([^*/]|[\r\n])))*\*+/`)
-	return ccmt.ReplaceAll(content, []byte(""))
+	var buf bytes.Buffer
+	buf.Grow(len(content))
+	inString := false
+	escaped := false
+
+	for i := 0; i < len(content); i++ {
+		c := content[i]
+		if inString {
+			buf.WriteByte(c)
+			switch {
+			case escaped:
+				escaped = false
+			case c == '\\':
+				escaped = true
+			case c == '"':
+				inString = false
+			}
+			continue
+		}
+
+		if c == '/' && i+1 < len(content) && content[i+1] == '/' {
+			line := buf.Bytes()
+			if newline := bytes.LastIndexByte(line, '\n'); newline >= 0 {
+				line = line[newline+1:]
+			}
+			if len(bytes.TrimSpace(line)) == 0 {
+				// Keep whole-line // comments untouched for removeCppStyleComments.
+				end := bytes.IndexByte(content[i:], '\n')
+				if end < 0 {
+					buf.Write(content[i:])
+					break
+				}
+				buf.Write(content[i : i+end+1])
+				i += end
+				continue
+			}
+		}
+		if c == '"' {
+			inString = true
+			buf.WriteByte(c)
+			continue
+		}
+		if c != '/' || i+1 >= len(content) || content[i+1] != '*' {
+			buf.WriteByte(c)
+			continue
+		}
+
+		end := bytes.Index(content[i+2:], []byte("*/"))
+		if end < 0 {
+			// Leave invalid input intact for the JSON parser to reject.
+			buf.Write(content[i:])
+			break
+		}
+		buf.WriteByte(' ')
+		i += end + 3
+	}
+	return buf.Bytes()
 }
 
 func removeCppStyleComments(content []byte) []byte {
