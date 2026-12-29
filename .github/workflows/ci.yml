@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  go:
+    uses: mainvec/.github/.github/workflows/go-ci.yml@v1
+    with:
+      min_go_version: '1.25'
+      modules: '["runtime/go", "toolkit"]'
+  ts:
+    uses: mainvec/.github/.github/workflows/node-ui-ci.yml@v1
+    with:
+      working_directory: runtime/ts
+      typecheck_command: ''
+      test_command: npm test
+      build_command: npm run build
+  license-and-vuln:
+    uses: mainvec/.github/.github/workflows/license-and-vuln-check.yml@v1
